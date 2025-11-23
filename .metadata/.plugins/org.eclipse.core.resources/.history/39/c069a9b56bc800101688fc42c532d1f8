@@ -1,0 +1,81 @@
+#include "lis302dl.h"
+#include "spi.h" // Для доступу до хендлу SPI
+
+// **********************************************
+// Приватні функції для роботи з регістром (якщо потрібні)
+// **********************************************
+static void LIS302DL_WriteReg(uint8_t RegAddr, uint8_t Data)
+{
+    // 1. Активація CS (Chip Select)
+    HAL_GPIO_WritePin(GPIOE, GPIO_PIN_3, GPIO_PIN_RESET); // Припускаємо, що PE3 - це CS
+
+    // 2. Надсилання адреси регістра (біт запису = 0)
+    HAL_SPI_Transmit(&hspi1, &RegAddr, 1, 100);
+
+    // 3. Надсилання даних
+    HAL_SPI_Transmit(&hspi1, &Data, 1, 100);
+
+    // 4. Деактивація CS
+    HAL_GPIO_WritePin(GPIOE, GPIO_PIN_3, GPIO_PIN_SET);
+}
+
+static uint8_t LIS302DL_ReadReg(uint8_t RegAddr)
+{
+    uint8_t tx_buf[2];
+    uint8_t rx_buf[2];
+
+    // Встановлюємо біт читання (MSB = 1) та біт автоматичного інкременту (якщо потрібно)
+    RegAddr |= 0x80;
+
+    // 1. Активація CS
+    HAL_GPIO_WritePin(GPIOE, GPIO_PIN_3, GPIO_PIN_RESET);
+
+    // 2. Надсилання адреси регістра
+    HAL_SPI_Transmit(&hspi1, &RegAddr, 1, 100);
+
+    // 3. Прийом даних (фіктивний байт для отримання даних)
+    HAL_SPI_Receive(&hspi1, &rx_buf[1], 1, 100);
+
+    // 4. Деактивація CS
+    HAL_GPIO_WritePin(GPIOE, GPIO_PIN_3, GPIO_PIN_SET);
+
+    return rx_buf[1];
+}
+
+
+// **********************************************
+// Публічні функції
+// **********************************************
+
+/**
+  * @brief Ініціалізує акселерометр LIS302DL
+  */
+void LIS302DL_Init(SPI_HandleTypeDef* hspi)
+{
+    // Ігноруємо hspi, оскільки використовуємо глобальний хендл hspi1,
+    // але це зберігає сумісність з прототипом.
+
+    // Встановлення режиму живлення та частоти вибірки (наприклад, 100 Гц)
+    // Регістр CTRL_REG1 (20h): X, Y, Z enable (біт 0,1,2), Power Down OFF (біт 6), ODR 100Hz (біт 7)
+    // 0x47 = 0100 0111b (Power Down OFF, 100Hz ODR, X/Y/Z enabled)
+    LIS302DL_WriteReg(0x20, 0x47);
+
+    // Налаштування режиму full scale та інші налаштування в CTRL_REG2 (21h)
+    // Наприклад, 2G full scale, high-pass filter disabled
+    LIS302DL_WriteReg(0x21, 0x00);
+}
+
+/**
+  * @brief Зчитує значення прискорення по осях X, Y, Z
+  */
+void LIS302DL_ReadXYZ(int8_t* x, int8_t* y, int8_t* z)
+{
+    // Зчитування даних осі X (OUTX_L - 29h)
+    *x = (int8_t)LIS302DL_ReadReg(0x29);
+
+    // Зчитування даних осі Y (OUTY_L - 2Bh)
+    *y = (int8_t)LIS302DL_ReadReg(0x2B);
+
+    // Зчитування даних осі Z (OUTZ_L - 2Dh)
+    *z = (int8_t)LIS302DL_ReadReg(0x2D);
+}
